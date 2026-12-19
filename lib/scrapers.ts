@@ -13,7 +13,7 @@
  * e por último parseia o texto do card com regex.
  */
 
-import { chromium } from '@vercel/playwright';
+import { chromium } from 'playwright';
 import { buildSearchUrl } from './urls';
 import type { FiltrosBusca, Anuncio } from './types';
 
