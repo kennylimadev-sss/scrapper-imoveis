@@ -5,7 +5,7 @@ import { enviarAlertaTelegram } from '@/lib/telegram';
 import type { SearchPayload, Anuncio } from '@/lib/types';
 
 export const runtime = 'nodejs';
-export const maxDuration = 30; // seconds
+export const maxDuration = 60; // seconds — scraping precisa de mais tempo
 
 export async function POST(request: NextRequest) {
   try {
