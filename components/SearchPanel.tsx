@@ -21,10 +21,10 @@ const PORTAIS = [
 ];
 
 interface Props {
-  portalStatuses: Record<string, PortalStatus>;
+  portalStatuses?: Record<string, PortalStatus>;
 }
 
-export default function SearchPanel({ portalStatuses }: Props) {
+export default function SearchPanel({ portalStatuses = {} }: Props) {
   const [filtros, setFiltros] = useState<FiltrosBusca>({
     tipo: 'apartamento',
     cidade: 'São Paulo',
