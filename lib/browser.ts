@@ -49,13 +49,6 @@ export async function abrirBrowser(): Promise<{ browser: Browser; page: Page } |
         Object.defineProperty(navigator, 'languages', { get: () => ['pt-BR', 'pt', 'en'] });
         // Chrome runtime
         (window as any).chrome = { runtime: {} };
-        // Permissions
-        const originalQuery = window.navigator.permissions.query;
-        window.navigator.permissions.query = (parameters: any) => (
-          parameters.name === 'notifications' ?
-            Promise.resolve({ state: Notification.permission }) :
-            originalQuery(parameters)
-        );
       });
 
       console.log(`[Browser] Browserless conectado em ${Date.now() - inicio}ms`);
