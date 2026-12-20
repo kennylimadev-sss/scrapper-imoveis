@@ -93,6 +93,7 @@ async function fetchHtml(url: string): Promise<string | null> {
 
 async function abrirBrowser(): Promise<{ browser: Browser; page: Page } | null> {
   try {
+    console.log('[Playwright] Iniciando Chromium...');
     const browser = await chromium.launch({
       headless: true,
       args: [
@@ -100,8 +101,11 @@ async function abrirBrowser(): Promise<{ browser: Browser; page: Page } | null> 
         '--disable-setuid-sandbox',
         '--disable-dev-shm-usage',
         '--disable-blink-features=AutomationControlled',
+        '--disable-gpu',
+        '--single-process',
       ],
     });
+    console.log('[Playwright] Chromium aberto, criando contexto...');
 
     const context = await browser.newContext({
       userAgent:
@@ -121,9 +125,11 @@ async function abrirBrowser(): Promise<{ browser: Browser; page: Page } | null> 
     });
 
     const page = await context.newPage();
+    console.log('[Playwright] Página criada com sucesso');
     return { browser, page };
   } catch (err) {
     console.error('[Playwright] Falha ao abrir browser:', (err as Error).message);
+    console.error('[Playwright] Stack:', (err as Error).stack);
     return null;
   }
 }
@@ -168,6 +174,7 @@ async function scrapeGenerico(
   const { browser, page } = opened;
 
   try {
+    // Blocka recursos pesados
     await page.route('**/*', (route) => {
       const type = route.request().resourceType();
       if (type === 'image' || type === 'stylesheet' || type === 'font') {
@@ -177,11 +184,13 @@ async function scrapeGenerico(
       }
     });
 
-    console.log(`[${config.nome}] Navegando...`);
+    console.log(`[${config.nome}] Navegando para: ${url}`);
+    const t0 = Date.now();
     await page.goto(url, {
       waitUntil: 'domcontentloaded',
       timeout: 25000,
     });
+    console.log(`[${config.nome}] Página carregada em ${Date.now() - t0}ms`);
     await page.waitForTimeout(4000);
 
     // Verifica se a página tem resultados
@@ -232,14 +241,18 @@ async function scrapeGenerico(
         if (seenIds.has(anuncio.id)) continue;
         seenIds.add(anuncio.id);
         resultados.push(anuncio);
-      } catch { continue; }
+      } catch (err) {
+        console.warn(`[${config.nome}] Erro ao parsear card:`, (err as Error).message);
+        continue;
+      }
     }
 
     console.log(`[${config.nome}] Resultados: ${resultados.length}`);
     return resultados;
 
   } catch (err) {
-    console.error(`[${config.nome}] Erro:`, (err as Error).message);
+    console.error(`[${config.nome}] Erro no scraping:`, (err as Error).message);
+    console.error(`[${config.nome}] Stack:`, (err as Error).stack);
     return [];
   } finally {
     await browser.close();
@@ -506,14 +519,20 @@ export async function searchPortal(
   const inicio = Date.now();
   const config = scraperFactory();
 
+  console.log(`[searchPortal] Iniciando busca em ${config.nome}, filtros:`, JSON.stringify(filtros));
+
   try {
     const anuncios = await scrapeGenerico(portal, filtros, config, maxResultados);
-    return { anuncios, tempoMs: Date.now() - inicio };
+    const tempo = Date.now() - inicio;
+    console.log(`[searchPortal] ${config.nome} finalizado: ${anuncios.length} anúncios em ${tempo}ms`);
+    return { anuncios, tempoMs: tempo };
   } catch (err) {
+    const tempo = Date.now() - inicio;
+    console.error(`[searchPortal] ${config.nome} erro após ${tempo}ms:`, err);
     return {
       anuncios: [],
       erro: err instanceof Error ? err.message : 'Erro desconhecido',
-      tempoMs: Date.now() - inicio,
+      tempoMs: tempo,
     };
   }
 }
