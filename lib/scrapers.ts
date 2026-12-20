@@ -103,9 +103,19 @@ async function abrirBrowser(): Promise<{ browser: Browser; page: Page } | null> 
         '--disable-blink-features=AutomationControlled',
         '--disable-gpu',
         '--single-process',
+        '--disable-background-networking',
+        '--disable-sync',
+        '--disable-translate',
+        '--disable-extensions',
+        '--no-first-run',
+        '--disable-default-apps',
+        '--disable-popup-blocking',
+        '--disable-prompt-on-repost',
+        '--disable-infobars',
+        '--remote-debugging-port=0',
       ],
     });
-    console.log('[Playwright] Chromium aberto, criando contexto...');
+    console.log('[Playwright] Chromium OK, criando contexto...');
 
     const context = await browser.newContext({
       userAgent:
@@ -128,7 +138,7 @@ async function abrirBrowser(): Promise<{ browser: Browser; page: Page } | null> 
     console.log('[Playwright] Página criada com sucesso');
     return { browser, page };
   } catch (err) {
-    console.error('[Playwright] Falha ao abrir browser:', (err as Error).message);
+    console.error('[Playwright] Falha total:', (err as Error).message);
     console.error('[Playwright] Stack:', (err as Error).stack);
     return null;
   }
@@ -150,58 +160,37 @@ async function scrapeGenerico(
   maxResultados: number = 20
 ): Promise<Anuncio[]> {
   const url = buildSearchUrl(portal, filtros);
-  console.log(`[${config.nome}] URL: ${url}`);
+  console.log(`[${config.nome}] Iniciando scraping. URL: ${url}`);
 
-  // ── Camada 1: Fetch HTTP ──
-  const html = await fetchHtml(url);
-  if (html) {
-    console.log(`[${config.nome}] Fetch: ${html.length} chars`);
-    const anuncios = extrairDoHtml(html, url, config, maxResultados);
-    if (anuncios.length > 0) {
-      console.log(`[${config.nome}] Fetch extraiu ${anuncios.length} anúncios`);
-      return anuncios.slice(0, maxResultados);
-    }
-  }
-
-  // ── Camada 2: Playwright ──
-  console.log(`[${config.nome}] Usando Playwright...`);
   const opened = await abrirBrowser();
   if (!opened) {
-    console.log(`[${config.nome}] Playwright indisponível, retornando vazio`);
+    console.log(`[${config.nome}] Browser não disponível`);
     return [];
   }
 
   const { browser, page } = opened;
 
   try {
-    // Blocka recursos pesados
-    await page.route('**/*', (route) => {
-      const type = route.request().resourceType();
-      if (type === 'image' || type === 'stylesheet' || type === 'font') {
-        route.abort();
-      } else {
-        route.continue();
-      }
-    });
-
-    console.log(`[${config.nome}] Navegando para: ${url}`);
+    console.log(`[${config.nome}] Navegando...`);
     const t0 = Date.now();
     await page.goto(url, {
-      waitUntil: 'domcontentloaded',
-      timeout: 25000,
+      waitUntil: 'networkidle',
+      timeout: 30000,
     });
-    console.log(`[${config.nome}] Página carregada em ${Date.now() - t0}ms`);
-    await page.waitForTimeout(4000);
+    console.log(`[${config.nome}] Navegação OK em ${Date.now() - t0}ms`);
 
-    // Verifica se a página tem resultados
+    // Espera para JS renderizar os anúncios
+    await page.waitForTimeout(5000);
+
+    // Verifica se a página tem mensagem de zero resultados
     const bodyText = await page.evaluate(() => document.body.innerText).catch(() => '');
-    const temZeroResultados = /nenhum.*an[úu]ncio|0.*0.*resultados|sem.*resultado/i.test(bodyText);
+    const temZeroResultados = /nenhum.*an[úu]ncio|0\s*resultados|sem.*resultado|nao\s*encontramos.*imoveis/i.test(bodyText);
     if (temZeroResultados) {
-      console.log(`[${config.nome}] Página indica 0 resultados para os filtros`);
+      console.log(`[${config.nome}] Página indica 0 resultados`);
       return [];
     }
 
-    // Tenta seletores CSS
+    // Tenta seletores CSS específicos
     let cards: any[] = [];
     for (const selector of config.cardSelector) {
       try {
@@ -214,7 +203,7 @@ async function scrapeGenerico(
       } catch { continue; }
     }
 
-    // Fallback: busca links de anúncio
+    // Fallback: busca links de anúncio pelo padrão da URL
     if (cards.length === 0) {
       const patternStr = config.linkPattern.source.replace(/\.\*\?/, '').replace(/^\//, '');
       const allLinks = await page.$$('a[href]');
@@ -226,6 +215,12 @@ async function scrapeGenerico(
       }
       if (cards.length > 0) {
         console.log(`[${config.nome}] Fallback links → ${cards.length}`);
+      } else {
+        console.log(`[${config.nome}] Nenhum card/link encontrado. Total links: ${allLinks.length}`);
+        const sampleHrefs = await page.evaluate(() => {
+          return Array.from(document.querySelectorAll('a[href]')).slice(0, 15).map((a: any) => a.href);
+        }).catch(() => []);
+        console.log(`[${config.nome}] Sample hrefs: ${JSON.stringify(sampleHrefs)}`);
       }
     }
 
@@ -242,20 +237,22 @@ async function scrapeGenerico(
         seenIds.add(anuncio.id);
         resultados.push(anuncio);
       } catch (err) {
-        console.warn(`[${config.nome}] Erro ao parsear card:`, (err as Error).message);
+        console.warn(`[${config.nome}] Erro parse card:`, (err as Error).message);
         continue;
       }
     }
 
-    console.log(`[${config.nome}] Resultados: ${resultados.length}`);
+    console.log(`[${config.nome}] Resultado final: ${resultados.length} anúncios`);
     return resultados;
 
   } catch (err) {
-    console.error(`[${config.nome}] Erro no scraping:`, (err as Error).message);
+    console.error(`[${config.nome}] Erro scraping:`, (err as Error).message);
     console.error(`[${config.nome}] Stack:`, (err as Error).stack);
     return [];
   } finally {
-    await browser.close();
+    try {
+      await browser.close();
+    } catch { /* ignore */ }
   }
 }
 
