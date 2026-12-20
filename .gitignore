@@ -27,3 +27,5 @@ desktop.ini
 
 # Playwright cache
 ms-playwright/
+
+.vercel

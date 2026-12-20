@@ -9,9 +9,10 @@
  * A solução definitiva é usar as APIs oficiais quando disponíveis.
  */
 
-import { chromium, type Page, type Browser } from 'playwright';
 import { buildSearchUrl } from './urls';
+import { abrirBrowser } from './browser';
 import type { FiltrosBusca, Anuncio } from './types';
+import type { Page } from 'playwright';
 
 // ── Helpers de parsing ──────────────────────────────────────
 
@@ -89,60 +90,7 @@ async function fetchHtml(url: string): Promise<string | null> {
   }
 }
 
-// ── Playwright ─────────────────────────────────────────────
-
-async function abrirBrowser(): Promise<{ browser: Browser; page: Page } | null> {
-  try {
-    console.log('[Playwright] Iniciando Chromium...');
-    const browser = await chromium.launch({
-      headless: true,
-      args: [
-        '--no-sandbox',
-        '--disable-setuid-sandbox',
-        '--disable-dev-shm-usage',
-        '--disable-blink-features=AutomationControlled',
-        '--disable-gpu',
-        '--single-process',
-        '--disable-background-networking',
-        '--disable-sync',
-        '--disable-translate',
-        '--disable-extensions',
-        '--no-first-run',
-        '--disable-default-apps',
-        '--disable-popup-blocking',
-        '--disable-prompt-on-repost',
-        '--disable-infobars',
-        '--remote-debugging-port=0',
-      ],
-    });
-    console.log('[Playwright] Chromium OK, criando contexto...');
-
-    const context = await browser.newContext({
-      userAgent:
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-      locale: 'pt-BR',
-      viewport: { width: 1920, height: 1080 },
-      extraHTTPHeaders: {
-        'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8',
-      },
-    });
-
-    await context.addInitScript(() => {
-      Object.defineProperty(navigator, 'webdriver', { get: () => false });
-      Object.defineProperty(navigator, 'plugins', { get: () => [1, 2, 3, 4, 5] });
-      Object.defineProperty(navigator, 'languages', { get: () => ['pt-BR', 'pt', 'en'] });
-      (window as any).chrome = { runtime: {} };
-    });
-
-    const page = await context.newPage();
-    console.log('[Playwright] Página criada com sucesso');
-    return { browser, page };
-  } catch (err) {
-    console.error('[Playwright] Falha total:', (err as Error).message);
-    console.error('[Playwright] Stack:', (err as Error).stack);
-    return null;
-  }
-}
+// ── Playwright / Browser ─────────────────────────────────────
 
 // ── Scraper genérico ───────────────────────────────────────
 
