@@ -121,6 +121,18 @@ async function scrapeGenerico(
   try {
     console.log(`[${config.nome}] Navegando...`);
     const t0 = Date.now();
+
+    // Navega para homepage primeiro para estabelecer cookies (bypass Cloudflare)
+    try {
+      await page.goto('https://www.olx.com.br/', {
+        waitUntil: 'domcontentloaded',
+        timeout: 20000,
+      });
+      await page.waitForTimeout(2000);
+    } catch {
+      console.log(`[${config.nome}] Homepage falhou, tentando direto...`);
+    }
+
     await page.goto(url, {
       waitUntil: 'domcontentloaded',
       timeout: 30000,
