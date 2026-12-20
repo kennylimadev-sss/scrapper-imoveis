@@ -122,7 +122,7 @@ async function scrapeGenerico(
     console.log(`[${config.nome}] Navegando...`);
     const t0 = Date.now();
     await page.goto(url, {
-      waitUntil: 'networkidle',
+      waitUntil: 'domcontentloaded',
       timeout: 30000,
     });
     console.log(`[${config.nome}] Navegação OK em ${Date.now() - t0}ms`);
