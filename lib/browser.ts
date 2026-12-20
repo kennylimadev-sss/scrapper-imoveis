@@ -1,12 +1,8 @@
 /**
- * Gerenciador de browser com suporte a Browserless (CDP) como fallback.
+ * Gerenciador de browser com suporte a Browserless (CDP) para Vercel.
  *
- * Uso no Vercel:
- *   - Defina BROWSERLESS_TOKEN no Vercel Dashboard > Settings > Environment Variables
- *   - O scraper conectará via CDP ao Browserless ao invés de usar Chromium local
- *
- * Uso local:
- *   - Sem variável configurada, usa chromium.launch() normalmente
+ * No Vercel: define BROWSERLESS_TOKEN para usar Browserless via CDP.
+ * Local: sem token, usa chromium.launch() normalmente.
  */
 
 import { chromium, type Browser, type Page } from 'playwright';
@@ -23,23 +19,20 @@ export function isBrowserlessMode(): boolean {
 export async function abrirBrowser(): Promise<{ browser: Browser; page: Page } | null> {
   const inicio = Date.now();
 
-  // Modo 1: Browserless CDP (para Vercel/production)
+  // Modo Browserless (Vercel/production)
   if (isBrowserlessMode()) {
-    console.log('[Browser] Usando Browserless CDP...');
+    console.log('[Browser] Conectando ao Browserless CDP...');
     try {
       const browser = await chromium.connectOverCDP(
-        `wss://chrome.browserless.io?token=${browserlessToken}`
+        'wss://production-sfo.browserless.io?token=' + browserlessToken
       );
 
-      const context = browser.contexts()[0];
-      const page = context
-        ? await context.newPage()
-        : await browser.newPage();
+      const ctx = browser.contexts()[0];
+      const page = ctx ? await ctx.newPage() : await browser.newPage();
 
       await page.setExtraHTTPHeaders({
         'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8',
       });
-
       await page.setViewportSize({ width: 1920, height: 1080 });
 
       await page.addInitScript(() => {
@@ -49,15 +42,16 @@ export async function abrirBrowser(): Promise<{ browser: Browser; page: Page } |
         (window as any).chrome = { runtime: {} };
       });
 
-      console.log(`[Browser] Browserless OK em ${Date.now() - inicio}ms`);
+      console.log(`[Browser] Browserless conectado em ${Date.now() - inicio}ms`);
       return { browser, page };
     } catch (err) {
-      console.error('[Browser] Browserless falhou:', (err as Error).message);
-      // Fallback: tenta local
+      console.error(`[Browser] Browserless ERRO após ${Date.now() - inicio}ms:`, (err as Error).message);
+      console.error(`[Browser] Stack:`, (err as Error).stack);
+      return null;
     }
   }
 
-  // Modo 2: Chromium local (desenvolvimento)
+  // Modo local (desenvolvimento)
   console.log('[Browser] Usando Chromium local...');
   try {
     const browser = await chromium.launch({
@@ -102,7 +96,7 @@ export async function abrirBrowser(): Promise<{ browser: Browser; page: Page } |
     console.log(`[Browser] Chromium OK em ${Date.now() - inicio}ms`);
     return { browser, page };
   } catch (err) {
-    console.error('[Browser] Chromium falhou:', (err as Error).message);
+    console.error(`[Browser] Chromium ERRO após ${Date.now() - inicio}ms:`, (err as Error).message);
     return null;
   }
 }
